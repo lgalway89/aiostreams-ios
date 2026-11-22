@@ -628,7 +628,7 @@ final class PlayerModel: ObservableObject {
     /// Asks the engine for a frame at `seconds`; while one is being made, only the latest ask waits.
     private func wantPreview(_ seconds: Double) {
         // From the engine where it holds the bytes, else the server's trickplay; else the time alone.
-        guard scrubPreviews, engine.supportsCacheBackedStills || trickplay != nil else { return }
+        guard scrubPreviews, !hls4K, engine.supportsCacheBackedStills || trickplay != nil else { return }
         previewWanted = seconds
         guard !previewBusy else { return }
         previewBusy = true
@@ -731,6 +731,13 @@ final class PlayerModel: ObservableObject {
 
     /// Seek bar previews: frames of where a scrub would land, which cost a little data each.
     var scrubPreviews = true
+    /// A 4K HLS link (the sports replays): each preview decodes from the segments in memory, and on these
+    /// 4K 50 fps HEVC streams a swipe while paused ran the Apple TV out of memory or failed the version.
+    /// They scrub by time alone; everything else keeps its previews.
+    private var hls4K: Bool {
+        let link = "\(request.source.path ?? "") \(request.source.container ?? "")".lowercased()
+        return (link.contains(".m3u8") || link.contains("hls")) && engine.sourceVideoHeight >= 2000
+    }
 
     // MARK: Subtitle lift
 
