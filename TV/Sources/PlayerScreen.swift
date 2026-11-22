@@ -670,6 +670,9 @@ private struct PlayerChrome: View {
                 Button {
                     let all = PlayerModel.Fit.allCases
                     model.setFit(all[(all.firstIndex(of: model.fit)! + 1) % all.count])
+                    // Says what it changed to: on a 16:9 film on a 16:9 screen the three look the same.
+                    show(L(model.fit.rawValue))
+                    wake()
                 } label: {
                     Image(systemName: model.fit == .fit ? "rectangle.arrowtriangle.2.outward" : model.fit == .crop ? "crop" : "arrow.left.and.right.square")
                 }
