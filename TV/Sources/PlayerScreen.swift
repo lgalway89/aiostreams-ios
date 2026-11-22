@@ -608,7 +608,7 @@ private struct PlayerChrome: View {
                 .overlay(alignment: .bottomLeading) { scrubPreview }
             }
             HStack(spacing: Theme.px(8)) {
-                Button { model.togglePause() } label: {
+                Button { model.togglePause(); wake() } label: {
                     Image(systemName: model.paused ? "play.fill" : "pause.fill")
                 }
                 .buttonStyle(BigPlayStyle())
@@ -621,10 +621,10 @@ private struct PlayerChrome: View {
                         .background(Capsule().fill(Color.red.opacity(0.85)))
                         .padding(.leading, Theme.px(12))
                 } else {
-                    Button { model.skip(-step) } label: { Image(systemName: "gobackward.\(prefs.seekStep)") }
+                    Button { model.skip(-step); wake() } label: { Image(systemName: "gobackward.\(prefs.seekStep)") }
                         .buttonStyle(ControlIconStyle())
                         .focused($focus, equals: .back)
-                    Button { model.skip(step) } label: { Image(systemName: "goforward.\(prefs.seekStep)") }
+                    Button { model.skip(step); wake() } label: { Image(systemName: "goforward.\(prefs.seekStep)") }
                         .buttonStyle(ControlIconStyle())
                         .focused($focus, equals: .forward)
                     HStack(spacing: 0) {
