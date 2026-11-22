@@ -684,6 +684,8 @@ struct SettingsView: View {
                     .frame(width: Theme.px(480), height: Theme.px(270))
                     .clipShape(RoundedRectangle(cornerRadius: Theme.px(12), style: .continuous))
                     .padding(Theme.px(12))
+                    // Focusable so the remote can scroll down to it: the page only scrolls to what takes focus.
+                    .focusable()
             }
         case .interface:
             section(nil, note: nil) {
