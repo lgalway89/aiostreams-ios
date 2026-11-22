@@ -145,7 +145,19 @@ enum Keychain {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
     }
 
+    /// A copy in the app's own defaults: re-signing the app for each sideloaded update starts it with an
+    /// empty Keychain, while its defaults (the server address and the rest) carry over. Read only when the
+    /// Keychain has nothing, and put back in the Keychain then.
+    private static func backupKey(_ key: String) -> String { "keychainBackup.\(key)" }
+
     static func read(_ key: String) -> String? {
+        if let value = readKeychain(key) { return value }
+        guard let value = UserDefaults.standard.string(forKey: backupKey(key)) else { return nil }
+        write(key, value)
+        return value
+    }
+
+    private static func readKeychain(_ key: String) -> String? {
         var query = query(key)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -160,9 +172,11 @@ enum Keychain {
         item[kSecValueData as String] = Data(value.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(item as CFDictionary, nil)
+        UserDefaults.standard.set(value, forKey: backupKey(key))
     }
 
     static func delete(_ key: String) {
         SecItemDelete(query(key) as CFDictionary)
+        UserDefaults.standard.removeObject(forKey: backupKey(key))
     }
 }
