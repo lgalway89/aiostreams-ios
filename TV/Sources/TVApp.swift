@@ -283,6 +283,9 @@ struct SignInView: View {
         users = (try? await client.get("/Users/Public") as [PublicUser]) ?? []
         quickConnectEnabled = (try? await client.get("/QuickConnect/Enabled") as Bool) ?? false
         loaded = true
+        // Asked who's watching on an address that lists nobody (signed in at the plain server address):
+        // there is no one to pick, so whoever was signed in carries on instead of being sent to sign in.
+        if users.isEmpty && session.asking { session.carryOn(); return }
         if users.isEmpty { mode = quickConnectEnabled ? .quickConnect : .manual }
     }
 
