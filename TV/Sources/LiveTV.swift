@@ -53,6 +53,7 @@ struct LiveTVView: View {
     @State private var schedules: [String: [Item]] = [:]
     @State private var now = Date()
     @State private var choice: VersionChoice?
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let page = 100
 
@@ -83,11 +84,19 @@ struct LiveTVView: View {
         .task { await loadGroups() }
         .task(id: group) { await reload() }
         .task {
+            // The clock moves every 30 s; the list itself is fetched again every 2 minutes,
+            // so events that start or finish show up without leaving the page.
+            var ticks = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 now = Date()
+                ticks += 1
+                if ticks % 4 == 0 { await refresh() }
             }
         }
+        // Back from a channel, or back to the app: catch up at once.
+        .onChange(of: choice == nil) { _, closed in if closed { Task { await refresh() } } }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await refresh() } } }
     }
 
     private var page: some View {
@@ -212,6 +221,42 @@ struct LiveTVView: View {
         await loadSchedules(for: found.map(\.id))
     }
 
+    /// Fetches the channels shown so far again in one go and swaps them in only if anything
+    /// changed, so focus stays where it was. A failed fetch keeps the list as it is.
+    private func refresh() async {
+        guard loaded, !loading, let client = session.client, let userId = session.userId else { return }
+        loading = true
+        defer { loading = false }
+        let asked = group
+        var found: [Item]
+        var count: Int
+        if group == ChannelGroup.recent {
+            found = await RecentChannels.current(client: client, userId: userId)
+            count = found.count
+        } else {
+            let limit = min(max(channels.count, Self.page), 300)
+            guard let result: ItemsResult = try? await client.get("/LiveTv/Channels", [
+                "userId": userId,
+                "StartIndex": "0",
+                "Limit": String(limit),
+                "IsFavorite": group == ChannelGroup.favourites ? "true" : nil,
+                "GenreIds": [ChannelGroup.favourites, ChannelGroup.all].contains(group) ? nil : group,
+                "AddCurrentProgram": "true",
+                "EnableTotalRecordCount": "true",
+            ]) else { return }
+            found = result.items ?? []
+            count = max(result.totalRecordCount ?? 0, found.count)
+        }
+        guard asked == group else { return }
+        let fresh = await fetchSchedules(for: found.map(\.id))
+        guard asked == group else { return }
+        let changed = found.map(\.id) != channels.map(\.id)
+            || found.map { $0.currentProgram?.name } != channels.map { $0.currentProgram?.name }
+        if changed { channels = found }
+        total = count
+        schedules = fresh
+    }
+
     /// The window the guide shows: two hours back, for programmes a channel keeps, to six on.
     private var window: (start: Date, end: Date) {
         let step = 30.0 * 60
@@ -221,7 +266,12 @@ struct LiveTVView: View {
     }
 
     private func loadSchedules(for ids: [String]) async {
-        guard !ids.isEmpty, let client = session.client, let userId = session.userId else { return }
+        for (channel, list) in await fetchSchedules(for: ids) { schedules[channel, default: []] += list }
+    }
+
+    private func fetchSchedules(for ids: [String]) async -> [String: [Item]] {
+        var schedules: [String: [Item]] = [:]
+        guard !ids.isEmpty, let client = session.client, let userId = session.userId else { return schedules }
         let iso = ISO8601DateFormatter()
         let (start, end) = window
         for batch in stride(from: 0, to: ids.count, by: 50).map({ Array(ids[$0..<min($0 + 50, ids.count)]) }) {
@@ -238,6 +288,7 @@ struct LiveTVView: View {
                 schedules[channel, default: []].append(programme)
             }
         }
+        return schedules
     }
 
     /// What's on now and next: from the guide where it has the channel, else what the list sent.
